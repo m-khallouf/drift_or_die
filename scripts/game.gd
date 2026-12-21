@@ -14,9 +14,8 @@ func _ready() -> void:
 	car.recovered.connect(_on_car_recovered)
 	get_window().grab_focus()
 	var track_info: Dictionary = track.generate()
-	terrain.generate(track_info.centerline, track_info.half_width)
-
 	_start_transform = track_info.start_transform
+	terrain.generate(track, _start_transform.origin)
 	car.reset_to(_start_transform)
 
 	camera.target = car
@@ -24,8 +23,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# The road and the land around it are generated as the car drives.
+	track.update(car.global_position)
+	terrain.update(car.global_position)
 	if car.global_position.y < _fall_limit:
-		car.reset_to(_start_transform)
+		car.reset_to(_road_transform_near(car.global_position))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -40,14 +42,18 @@ func _input(event: InputEvent) -> void:
 		print("key: ", event.as_text(), " pressed=", event.pressed)
 
 func _on_car_recovered() -> void:
+	car.place_at(_road_transform_near(car.global_position))
+
+
+## A spot on the built road nearest [param point], facing along the road.
+func _road_transform_near(point: Vector3) -> Transform3D:
 	var best: int = 0
 	var best_dist: float = INF
 	for i in track.centerline.size():
-		var d: float = car.global_position.distance_squared_to(track.centerline[i] + Vector3.UP * 1.25)
+		var d: float = point.distance_squared_to(track.centerline[i] + Vector3.UP * 1.25)
 		if d < best_dist:
 			best_dist = d
 			best = i
 
 	var pos: Vector3 = track.centerline[best] + Vector3.UP * 1.25
-	var t: Transform3D = Transform3D(Basis.IDENTITY, pos).looking_at(pos + track.tangents[best], Vector3.UP)
-	car.place_at(t)
+	return Transform3D(Basis.IDENTITY, pos).looking_at(pos + track.tangents[best], Vector3.UP)
